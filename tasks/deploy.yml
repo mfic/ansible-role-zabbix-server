@@ -121,8 +121,45 @@
     - path: snmptraps
       owner: "{{ zabbix_server_uid }}"
       group: "{{ zabbix_server_gid }}"
+    # Private keys for agentless `ssh.run` items. 0700 for the same reason as
+    # ssl/keys, and owned by the server's uid because the mount is read-only:
+    # nothing inside the container can fix ownership at run time.
+    - path: ssh_keys
+      owner: "{{ zabbix_server_uid }}"
+      group: "{{ zabbix_server_gid }}"
+      mode: "0700"
   loop_control:
     label: "{{ item.path }}"
+
+# ⚠ THE HALF THAT IS EASY TO MISS. The directory above is created correctly, but
+# the KEYS inside it are placed by an operator — normally as root, 0600 — and
+# once the bind mount exists the file appears in the container with its HOST
+# ownership. uid {{ zabbix_server_uid }} then cannot read it, and the mount
+# silently breaks the very items it was added to make durable. Before the mount
+# the container's own copy was zabbix-owned, which is why this never showed up.
+- name: Find private keys in the ssh_keys directory
+  ansible.builtin.find:
+    paths: "{{ zabbix_server_data_dir }}/ssh_keys"
+    file_type: file
+  register: _zabbix_ssh_keys
+  changed_when: false
+  # ⚠ Deliberately NO `check_mode: false` here, unlike the three waits further
+  # down that need it. `find` declares full check-mode support, so it runs under
+  # --check on its own and `_zabbix_ssh_keys.files` is always defined for the
+  # loop below -- verified on a real --check run, which listed both key paths.
+  # The invariant is the same one stated there; this module simply already
+  # honours it. On a host where the directory does not exist yet, `find` returns
+  # an empty list rather than failing, so the loop is a no-op instead of a crash.
+
+- name: Make the private keys readable by the server, and only by it
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: "{{ zabbix_server_uid }}"
+    group: "{{ zabbix_server_gid }}"
+    mode: "0600"
+  loop: "{{ _zabbix_ssh_keys.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
 
 # ⚠ Created HERE, before `docker compose up`, and not in backup.yml. It is the
 # source of a bind mount, and Docker creates a missing bind source itself --

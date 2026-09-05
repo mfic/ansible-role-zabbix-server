@@ -113,6 +113,19 @@ services:
       - {{ zabbix_server_data_dir }}/ssl/certs:/var/lib/zabbix/ssl/certs:ro
       - {{ zabbix_server_data_dir }}/ssl/keys:/var/lib/zabbix/ssl/keys:ro
       - {{ zabbix_server_data_dir }}/ssl/ssl_ca:/var/lib/zabbix/ssl/ssl_ca:ro
+      # ⚠ The image's SSHKeyLocation default is /var/lib/zabbix/ssh_keys, and
+      # WITHOUT this mount that path lives in the container's writable layer —
+      # so agentless `ssh.run` items keep working until the next
+      # `docker compose pull && up -d` silently discards the keys, after which
+      # every SSH item fails and nothing says so.
+      #
+      # Found the hard way, and the irony is worth the comment: a monitoring
+      # check built specifically to catch a silent failure had exactly that
+      # failure mode built into its own key storage.
+      #
+      # Read-only: the server only ever reads private keys from here. Nothing in
+      # the container should be able to add one.
+      - {{ zabbix_server_data_dir }}/ssh_keys:/var/lib/zabbix/ssh_keys:ro
       {% if zabbix_server_enable_snmp_traps | bool %}
       - {{ zabbix_server_data_dir }}/snmptraps:/var/lib/zabbix/snmptraps:ro
       {% endif %}
