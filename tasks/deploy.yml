@@ -143,13 +143,15 @@
     file_type: file
   register: _zabbix_ssh_keys
   changed_when: false
-  # ⚠ Deliberately NO `check_mode: false` here, unlike the three waits further
-  # down that need it. `find` declares full check-mode support, so it runs under
-  # --check on its own and `_zabbix_ssh_keys.files` is always defined for the
-  # loop below -- verified on a real --check run, which listed both key paths.
-  # The invariant is the same one stated there; this module simply already
-  # honours it. On a host where the directory does not exist yet, `find` returns
-  # an empty list rather than failing, so the loop is a no-op instead of a crash.
+  # `find` declares full check-mode support, so it ran under --check even without
+  # this, and `_zabbix_ssh_keys.files` is always defined for the loop below --
+  # verified on a real --check run, which listed both key paths. The flag is
+  # set anyway because qnet-ansible's enforced dry-run guard (scripts/dryrun-
+  # guard.py, D24) requires it on every `changed_when: false` task and has no
+  # per-module exceptions; it changes nothing here. On a host where the directory
+  # does not exist yet, `find` returns an empty list rather than failing, so the
+  # loop is a no-op instead of a crash.
+  check_mode: false
 
 - name: Make the private keys readable by the server, and only by it
   ansible.builtin.file:
